@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Budget Dashboard</title>
+
+<style>
+body{
+    font-family: Arial, sans-serif;
+    background:#f4f6f9;
+    margin:0;
+    padding:20px;
+}
+
+.container{
+    max-width:1200px;
+    margin:auto;
+    background:white;
+    padding:20px;
+    border-radius:12px;
+    box-shadow:0 0 10px rgba(0,0,0,0.1);
+}
+
+h1{
+    text-align:center;
+}
+
+.heading-input{
+    width:100%;
+    padding:12px;
+    font-size:20px;
+    margin-bottom:20px;
+    border:1px solid #ccc;
+    border-radius:8px;
+}
+
+table{
+    width:100%;
+    border-collapse:collapse;
+}
+
+th, td{
+    border:1px solid #ddd;
+    padding:10px;
+}
+
+th{
+    background:#007bff;
+    color:white;
+}
+
+input, select{
+    width:100%;
+    padding:8px;
+    box-sizing:border-box;
+}
+
+.monthly-cell,
+.yearly-cell{
+    font-weight:bold;
+    background:#f8f9fa;
+}
+
+.buttons{
+    margin-top:20px;
+    display:flex;
+    flex-wrap:wrap;
+    gap:10px;
+}
+
+button{
+    padding:12px 18px;
+    border:none;
+    border-radius:8px;
+    cursor:pointer;
+    font-size:16px;
+}
+
+.add-btn{background:#28a745;color:white;}
+.excel-btn{background:#198754;color:white;}
+.pdf-btn{background:#dc3545;color:white;}
+.clear-btn{background:#343a40;color:white;}
+.delete-btn{background:#ff4d4d;color:white;}
+
+.total-row{
+    font-weight:bold;
+    background:#f0f0f0;
+}
+
+@media print{
+    .buttons,
+    .delete-btn{
+        display:none;
+    }
+
+    body{
+        background:white;
+    }
+
+    .container{
+        box-shadow:none;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>Budget Dashboard</h1>
+
+<input 
+    id="budgetHeading" 
+    class="heading-input" 
+    placeholder="Enter Heading, Example: Monthly Budget or June Budget"
+    oninput="saveData()"
+>
+
+<table>
+<thead>
+<tr>
+    <th>Description</th>
+    <th>Amount</th>
+    <th>Type</th>
+    <th>Monthly Amount</th>
+    <th>Yearly Amount</th>
+    <th>Delete</th>
+</tr>
+</thead>
+
+<tbody id="tableBody"></tbody>
+
+<tfoot>
+<tr class="total-row">
+    <td colspan="3">TOTALS</td>
+    <td id="monthlyTotal">$0.00</td>
+    <td id="yearlyTotal">$0.00</td>
+    <td></td>
+</tr>
+</tfoot>
+</table>
+
+<div class="buttons">
+    <button class="add-btn" onclick="addRow()">Add Line</button>
+    <button class="excel-btn" onclick="downloadExcel()">Download Excel</button>
+    <button class="pdf-btn" onclick="downloadPDF()">Download PDF / Print</button>
+    <button class="clear-btn" onclick="clearSavedData()">Clear Saved Data</button>
+</div>
+
+</div>
+
+<script>
+function addRow(data = {}){
+
+    const tableBody = document.getElementById("tableBody");
+
+    const row = document.createElement("tr");
+
+    row.innerHTML = `
+        <td>
+            <input type="text" placeholder="Enter description" value="${data.description || ""}" oninput="updateAmounts(this)">
+        </td>
+
+        <td>
+            <input type="number" class="amountInput" placeholder="0.00" step="0.01" value="${data.amount || ""}" oninput="updateAmounts(this)">
+        </td>
+
+        <td>
+            <select onchange="updateAmounts(this)">
+                <option value="monthly" ${data.type === "monthly" ? "selected" : ""}>Monthly</option>
+                <option value="annual" ${data.type === "annual" ? "selected" : ""}>Annual</option>
+            </select>
+        </td>
+
+        <td class="monthly-cell">$0.00</td>
+        <td class="yearly-cell">$0.00</td>
+
+        <td>
+            <button class="delete-btn" onclick="deleteRow(this)">X</button>
+        </td>
+    `;
+
+    tableBody.appendChild(row);
+
+    updateAmounts(row);
+}
+
+function deleteRow(button){
+    button.closest("tr").remove();
+    calculateTotals();
+    saveData();
+}
+
+function updateAmounts(element){
+
+    const row = element.closest ? element.closest("tr") : element;
+
+    const amount = Number(row.querySelector(".amountInput").value) || 0;
+    const type = row.querySelector("select").value;
+
+    let monthlyAmount = 0;
+    let yearlyAmount = 0;
+
+    if(type === "annual"){
+        yearlyAmount = amount;
+        monthlyAmount = amount / 12;
+    } else {
+        monthlyAmount = amount;
+        yearlyAmount = amount * 12;
+    }
+
+    row.querySelector(".monthly-cell").innerText = "$" + monthlyAmount.toFixed(2);
+    row.querySelector(".yearly-cell").innerText = "$" + yearlyAmount.toFixed(2);
+
+    calculateTotals();
+    saveData();
+}
+
+function calculateTotals(){
+
+    let monthlyTotal = 0;
+    let yearlyTotal = 0;
+
+    document.querySelectorAll(".monthly-cell").forEach(cell => {
+        monthlyTotal += Number(cell.innerText.replace("$","")) || 0;
+    });
+
+    document.querySelectorAll(".yearly-cell").forEach(cell => {
+        yearlyTotal += Number(cell.innerText.replace("$","")) || 0;
+    });
+
+    document.getElementById("monthlyTotal").innerText = "$" + monthlyTotal.toFixed(2);
+    document.getElementById("yearlyTotal").innerText = "$" + yearlyTotal.toFixed(2);
+}
+
+function getData(){
+
+    const rows = [];
+
+    document.querySelectorAll("#tableBody tr").forEach(row => {
+        rows.push({
+            description: row.cells[0].querySelector("input").value,
+            amount: row.cells[1].querySelector("input").value,
+            type: row.cells[2].querySelector("select").value,
+            monthly: row.cells[3].innerText,
+            yearly: row.cells[4].innerText
+        });
+    });
+
+    return {
+        heading: document.getElementById("budgetHeading").value,
+        rows: rows
+    };
+}
+
+function saveData(){
+    localStorage.setItem("budgetDashboardData", JSON.stringify(getData()));
+}
+
+function loadData(){
+
+    const saved = localStorage.getItem("budgetDashboardData");
+
+    if(saved){
+        const data = JSON.parse(saved);
+
+        document.getElementById("budgetHeading").value = data.heading || "";
+
+        if(data.rows && data.rows.length > 0){
+            data.rows.forEach(row => addRow(row));
+        } else {
+            addRow();
+        }
+
+    } else {
+        addRow();
+    }
+}
+
+function clearSavedData(){
+
+    if(confirm("Clear all saved budget data?")){
+        localStorage.removeItem("budgetDashboardData");
+        document.getElementById("budgetHeading").value = "";
+        document.getElementById("tableBody").innerHTML = "";
+        addRow();
+    }
+}
+
+function downloadExcel(){
+
+    const data = getData();
+    const heading = data.heading || "Budget";
+
+    let html = `
+        <table border="1">
+            <tr>
+                <th colspan="5">${heading}</th>
+            </tr>
+            <tr>
+                <th>Description</th>
+                <th>Amount</th>
+                <th>Type</th>
+                <th>Monthly Amount</th>
+                <th>Yearly Amount</th>
+            </tr>
+    `;
+
+    data.rows.forEach(row => {
+        html += `
+            <tr>
+                <td>${row.description}</td>
+                <td>${row.amount}</td>
+                <td>${row.type}</td>
+                <td>${row.monthly}</td>
+                <td>${row.yearly}</td>
+            </tr>
+        `;
+    });
+
+    html += `
+        <tr>
+            <td colspan="3"><b>TOTALS</b></td>
+            <td><b>${document.getElementById("monthlyTotal").innerText}</b></td>
+            <td><b>${document.getElementById("yearlyTotal").innerText}</b></td>
+        </tr>
+        </table>
+    `;
+
+    const blob = new Blob([html], {type:"application/vnd.ms-excel"});
+    const link = document.createElement("a");
+
+    link.href = URL.createObjectURL(blob);
+    link.download = heading + ".xls";
+    link.click();
+}
+
+function downloadPDF(){
+
+    const printWindow = window.open("", "_blank");
+
+    const heading = document.getElementById("budgetHeading").value || "Budget Dashboard";
+
+    let html = `
+        <html>
+        <head>
+        <title>${heading}</title>
+        <style>
+            body{font-family:Arial;padding:20px;}
+            h1{text-align:center;}
+            table{width:100%;border-collapse:collapse;}
+            th,td{border:1px solid #333;padding:8px;text-align:left;}
+            th{background:#eee;}
+        </style>
+        </head>
+        <body>
+        <h1>${heading}</h1>
+        <table>
+            <tr>
+                <th>Description</th>
+                <th>Amount</th>
+                <th>Type</th>
+                <th>Monthly Amount</th>
+                <th>Yearly Amount</th>
+            </tr>
+    `;
+
+    getData().rows.forEach(row => {
+        html += `
+            <tr>
+                <td>${row.description}</td>
+                <td>${row.amount}</td>
+                <td>${row.type}</td>
+                <td>${row.monthly}</td>
+                <td>${row.yearly}</td>
+            </tr>
+        `;
+    });
+
+    html += `
+            <tr>
+                <td colspan="3"><b>TOTALS</b></td>
+                <td><b>${document.getElementById("monthlyTotal").innerText}</b></td>
+                <td><b>${document.getElementById("yearlyTotal").innerText}</b></td>
+            </tr>
+        </table>
+        <script>
+            window.onload = function(){
+                window.print();
+            }
+        <\/script>
+        </body>
+        </html>
+    `;
+
+    printWindow.document.write(html);
+    printWindow.document.close();
+}
+
+loadData();
+</script>
+
+</body>
+</html>
